@@ -16,6 +16,8 @@ PKL.text = {
     scale: 'Built for production', land: 'land area', units: 'ready factories', feats: ['Ready infrastructure and utilities', 'Plug and play concept', 'Flexible factory units'],
     loc: 'Connected to Central Saudi Arabia', places: ['Riyadh–Qassim Road', 'King Khalid Airport', 'Riyadh Dry Port'], km: 'km', sqm: 'm²', prev: 'Previous photo', nextp: 'Next photo',
     inside: ['Ready to operate', 'Power, water, fire safety and offices are in place before you arrive.'],
+    walk: ['Look around', 'Drag to look. Tap the floor to walk.'], built: 'How it is built', illusIn: 'Illustrative interior',
+    points: [['Loading', 'Loading areas designed for trucks and forklifts.'], ['Office', 'Office space in every unit.'], ['Fire safety', 'Compliant with Civil Defense requirements.'], ['Power', 'Dedicated electrical capacity for industrial operations, with energy-efficient LED lighting.'], ['Structure', 'A complete industrial building, ready for handover.']],
     pull: 'Drag up to pull it apart', pulled: ['You bring the business.', 'Everything else is already here. Tap a layer.'], doPull: 'Pull apart', rebuild: 'Rebuild', all: 'All layers',
     layers: [
       ['Water, sewerage, roads', 'Complete networks connected to every unit, with internal roads and parking in place.'],
@@ -34,6 +36,8 @@ PKL.text = {
     scale: 'مساحات مهيأة للإنتاج', land: 'مساحة الأرض', units: 'مصنعًا جاهزًا', feats: ['بنية تحتية وخدمات جاهزة', 'وحدات جاهزة للتشغيل الفوري', 'وحدات صناعية مرنة'],
     loc: 'على اتصال بأسواق وسط المملكة', places: ['طريق الرياض – القصيم', 'مطار الملك خالد', 'ميناء الرياض الجاف'], km: 'كم', sqm: 'م²', prev: 'الصورة السابقة', nextp: 'الصورة التالية',
     inside: ['جاهز للتشغيل', 'الكهرباء والمياه والسلامة والمكاتب جاهزة قبل وصولك.'],
+    walk: ['تجوّل في المستودع', 'اسحب للنظر حولك، والمس الأرض للمشي.'], built: 'كيف بُني؟', illusIn: 'تصميم داخلي توضيحي',
+    points: [['التحميل', 'مناطق تحميل مصممة لحركة الشاحنات والرافعات.'], ['المكاتب', 'مساحة مكتبية في كل وحدة.'], ['السلامة', 'متوافقة مع متطلبات الدفاع المدني.'], ['الكهرباء', 'قدرة كهربائية مخصصة للعمليات الصناعية، مع إنارة LED موفرة للطاقة.'], ['الهيكل', 'مبنى صناعي مكتمل وجاهز للتسليم.']],
     pull: 'اسحب للأعلى لتفكيك المستودع', pulled: ['عليك نشاطك، والباقي جاهز.', 'المس أي طبقة لمعرفة المزيد.'], doPull: 'تفكيك', rebuild: 'إعادة التركيب', all: 'كل الطبقات',
     layers: [
       ['المياه والصرف والطرق', 'شبكات متكاملة موصولة بكل وحدة، مع طرق داخلية ومواقف جاهزة.'],

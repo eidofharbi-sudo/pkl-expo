@@ -18,6 +18,7 @@
   };
 
   // navy PKL logo for the truck sides
+
   const truckTex = canvasTex(960, 344, () => {}); truckTex.wrapS = truckTex.wrapT = T.ClampToEdgeWrapping;
   { const im = new Image(); im.onload = () => { const g = truckTex.image.getContext('2d'); g.drawImage(im, 0, 0, 960, 344); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#0b3560'; g.fillRect(0, 0, 960, 344); truckTex.needsUpdate = true; }; im.src = PKL.logo; }
   const truckLogos = (parent, x, y, z, ry = 0) => {
@@ -25,6 +26,7 @@
     for (const k of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(3.7, 3.7 * 172 / 480), new T.MeshStandardMaterial({ map: truckTex, transparent: true, roughness: .5 })); m.position.set(k * 1.262, 2.82, -1.35); m.rotation.y = k * Math.PI / 2; m.raycast = () => {}; m.userData.noAO = true; g.add(m); }
     parent.add(g); return g;
   };
+  PKL.truckLogos = truckLogos;
 
   // ======================================================= 1. ANATOMY
   // Six layers, bottom to top: ground, offices+loading, structure+walls, fire, power, roof.
@@ -234,25 +236,35 @@
     dash(2, 55, 2, Z1 - 6); dash(X0 + 8, 48, X1 - 8, 48); dash(27, -112, 27, 42); dash(-56, -112, -56, 42); dash(X1 - 11, -112, X1 - 11, 42); dash(X0 + 11, -112, X0 + 11, 42); dash(X0 + 8, -119, X1 - 8, -119);
     // buildings
     const H = 9.4;
+    // unit A-11 is a real shell: walls with door openings and a roof with skylight openings, so the camera and the sun can get in
+    const shell = () => {
+      const h = PKL.hallBox, zc = (h.Z0 + h.Z1) / 2, D = h.Z1 - h.Z0, L = 26, lx = h.X0 - L / 2;
+      bl.box('panel', L, H - 1.9, D, lx, .4, zc); bl.box('charPlain', L + .25, 1.9, D + .5, lx - .12, H - 1.6, zc); bl.box('roof', L - .5, .3, D - 1, lx + .25, H + .06, zc);
+      const wx = (z0, z1, y0 = .4, y1 = H - 1.5) => bl.box('panel', .3, y1 - y0, z1 - z0, h.X1 - .15, y0, (z0 + z1) / 2); wx(h.Z0, h.DOCK - 2.3); wx(h.DOCK + 2.3, h.DOOR - 2.3); wx(h.DOOR + 2.3, h.Z1); for (const z of [h.DOCK, h.DOOR]) wx(z - 2.3, z + 2.3, 5.4);
+      for (const z of [h.Z0 + .15, h.Z1 - .15]) bl.box('panel', h.X1 - h.X0, H - 1.9, .3, (h.X0 + h.X1) / 2, .4, z);
+      bl.box('charPlain', .5, 1.9, D + .5, h.X1, H - 1.6, zc); for (const z of [h.Z0, h.Z1]) bl.box('charPlain', h.X1 - h.X0, 1.9, .5, (h.X0 + h.X1) / 2, H - 1.6, z);
+      const s = h.strips, c = [h.X0, s[1] - .9, s[1] + .9, s[0] - .9, s[0] + .9, h.X1]; for (const i of [0, 2, 4]) bl.box('roof', c[i + 1] - c[i], .2, D - .4, (c[i] + c[i + 1]) / 2, 9.14, zc);
+      for (const x of s) for (let z = h.Z0; z <= h.Z1 + .1; z += h.frame) bl.box('roof', 1.8, .2, 1.3, x, 9.14, Math.min(Math.max(z, h.Z0 + .7), h.Z1 - .7));
+    };
     const block = (x, z, w, d, side, o = {}) => {
       site.box('kerb', w + 11.4, .4, d + 6.4, x, 0, z); site.box('conc', w + 11, .2, d + 6, x, .25, z);
-      bl.box('panel', w, H - 1.9, d, x, .4, z, { edge: false });
-      bl.box('charPlain', w + .5, 1.9, d + .5, x, H - 1.6, z); bl.box('roof', w - 1, .3, d - 1, x, H + .06, z); 
+      if (o.hero) shell(); else { bl.box('panel', w, H - 1.9, d, x, .4, z, { edge: false }); bl.box('charPlain', w + .5, 1.9, d + .5, x, H - 1.6, z); bl.box('roof', w - 1, .3, d - 1, x, H + .06, z); }
       for (const [ww, dd, xx, zz] of [[w + .5, .6, x, z - d / 2], [w + .5, .6, x, z + d / 2], [.6, d + .5, x - w / 2, z], [.6, d + .5, x + w / 2, z]]) bl.box('charPlain', ww, .8, dd, xx, H + .1, zz);
-      for (const q of [-.3, 0, .3]) bl.box('sky', w * .55, .25, 1.5, x, H + .35, z + d * q); // skylights
-      for (const q of [-.15, .15]) for (const k of [-.36, .36]) { bl.box('white', 3, 1.5, 2.2, x + w * k, H + .35, z + d * q); bl.box('trim', 2.2, .1, 1.5, x + w * k, H + 1.85, z + d * q); }
+      if (!o.hero) for (const q of [-.3, 0, .3]) bl.box('sky', w * .55, .25, 1.5, x, H + .35, z + d * q); // skylights
+      for (const q of [-.15, .15]) for (const k of o.hero ? [-.36] : [-.36, .36]) { bl.box('white', 3, 1.5, 2.2, x + w * k, H + .35, z + d * q); bl.box('trim', 2.2, .1, 1.5, x + w * k, H + 1.85, z + d * q); }
       // gable ends: small dark windows and a door
       for (const s of [-1, 1]) { const zz = z + s * (d / 2 + .05); const n = Math.max(3, w / 7 | 0); for (let i = 0; i < n; i++) { const xx = x - w / 2 + 4 + i * (w - 11) / Math.max(1, n - 1); bl.box('glass', 2.3, 1.9, .14, xx, 4.3, zz); bl.box('trim', .1, 1.9, .2, xx, 4.3, zz); } bl.box('galv', 1.2, 2.4, .14, x - 2, .4, zz); }
       // long sides, one unit every ~21 m: dark bay with golden shutter, door, windows, service annex
       const n = Math.max(1, Math.round(d / 22)), u = d / n;
       for (const s of side) for (let i = 0; i < n; i++) {
         const xx = x + s * (w / 2 + .05), z1 = z + d / 2 - i * u;
-        bl.box('charPlain', .5, H - 1.6, 7.2, xx, .4, z1 - 3.5); bl.box('gold', .7, 5, 4.6, xx, .4, z1 - 3.5); bl.box('trim', .75, .3, 5, xx, 5.4, z1 - 3.5);
+        if (o.hero && s > 0) { for (const k of [-1, 1]) bl.box('charPlain', .5, H - 1.6, 1.3, xx, .4, z1 - 3.5 + k * 2.95); bl.box('charPlain', .5, H - 6.8, 7.2, xx, 5.4, z1 - 3.5); }
+        else { bl.box('charPlain', .5, H - 1.6, 7.2, xx, .4, z1 - 3.5); bl.box('gold', .7, 5, 4.6, xx, .4, z1 - 3.5); } bl.box('trim', .75, .3, 5, xx, 5.4, z1 - 3.5);
         bl.box('galv', .3, 2.4, 1.2, xx + s * .05, .4, z1 - 9); for (const o of [11.5, 14.5]) { bl.box('glass', .3, 2.8, 1.9, xx + s * .05, 1.6, z1 - o); }
         bl.box('panel', 4.4, 3.1, 5, xx + s * 2.2, .3, z1 - 18.2); bl.box('conc', 3.4, .12, 5, xx + s * 1.8, .32, z1 - 3.5, { rz: 0 });
         for (const o of [6.8, 13, 18]) { bl.beam('trim', [xx, 7.1, z1 - o], [xx + s * 1.3, 7.7, z1 - o], .1); bl.box('lamp', .7, .14, .4, xx + s * 1.5, 7.62, z1 - o); }
         site.box('paint', 5.2, .03, .18, xx + s * 8.5, .02, z1 - 9); for (let k = 0; k < 4; k++) site.box('paint', 5.2, .03, .16, xx + s * 8.5, .02, z1 - 9 - k * 2.9);
-        if (rnd() > .35) car(bl, xx + s * 8.6, 0, z1 - 10.4 - (rnd() * 3 | 0) * 2.9, Math.PI / 2 * s);
+        if (rnd() > .35 && !(o.hero && s > 0 && !i)) car(bl, xx + s * 8.6, 0, z1 - 10.4 - (rnd() * 3 | 0) * 2.9, Math.PI / 2 * s);
       }
     };
     block(-99, 20, 27, 40, [1]); block(-99, -45, 27, 74, [1]); block(-99, -102, 27, 26, [1]);
@@ -261,6 +273,10 @@
     for (let x = X0 + 20; x < X1; x += 38) { lampPost(site, x, 0, Z1 + 3, 0, 1, 9); lampPost(site, x, 0, 53.5, 0, -1, 9); }
     for (let z = -100; z < 40; z += 34) { lampPost(site, 40, 0, z, -1, 0, 9); lampPost(site, -45.5, 0, z, -1, 0, 9); }
     const gs = site.build(), gb = bl.build(); scene.add(gs, gb);
+    // the desert that fades in as the model becomes a place
+    const sandM = new T.MeshStandardMaterial({ color: '#c9ad82', map: PKL.kit.TEX.gravel[1].clone(), roughness: 1, transparent: true, opacity: 0 }); sandM.map.repeat.set(500, 500);
+    const sand = new T.Mesh(new T.PlaneGeometry(7000, 7000), sandM); sand.rotation.x = -Math.PI / 2; sand.position.y = -.14; sand.renderOrder = -4; sand.raycast = () => {}; sand.userData.noAO = true; scene.add(sand);
+    scene.fog = new T.FogExp2('#cdbb9d', 0);
     const floor = field(900, -7.6, 11, .15); floor.position.z = 10; scene.add(floor);
     const halo = pool(620, 560, 0, -7.4, 14, '#0a86c4'); halo.material.opacity = .42; halo.renderOrder = -5; scene.add(halo);
 
@@ -307,19 +323,26 @@
     });
 
     const heroBox = new T.Mesh(new T.BoxGeometry(56, 14, 54), new T.MeshBasicMaterial({ visible: false })); heroBox.position.set(-15, 6, 16); heroBox.userData.hero = true; scene.add(heroBox);
-    const st = { night: 0, per: 0, arcs: 0, hero: 0, time: 0 };
+    const st = { night: 0, per: 0, arcs: 0, hero: 0, time: 0, real: 0, inside: 0, near: 0 };
+    const hall = PKL.hall(renderer, scene), { key } = scene.userData, kd = key.position.clone().normalize(), fillL = scene.children.filter(l => l.isDirectionalLight && l !== key)[0], hemiL = scene.children.find(l => l.isHemisphereLight); hall.root.visible = false;
+    const warm = new T.Color('#ffd9a6'); let foc = -1;
+    // tighter sun shadows as the camera gets closer
+    const focus = n => { if (n === foc) return; foc = n; const e = [210, 74, 36][n], c = key.shadow.camera; key.target.position.set(n ? 0 : 0, 0, n ? 20 : 0); key.target.updateMatrixWorld(); key.position.copy(kd).multiplyScalar(n ? 260 : 700).add(key.target.position); Object.assign(c, { left: -e, right: e, top: e, bottom: -e, near: 1, far: n ? 520 : 1260 }); c.updateProjectionMatrix(); key.shadow.normalBias = [.25, .09, .035][n]; key.shadow.bias = [-.0004, -.0004, -.0007][n]; };
     const tmp = new T.Vector3();
     return {
-      scene, st, heroBox, ends: arcs.map(a => a.c), hero: new T.Vector3(hx, 6, hz),
+      scene, st, heroBox, hall, ends: arcs.map(a => a.c), hero: new T.Vector3(hx, 6, hz),
       update(dt) {
         st.time += dt; floor.material.uniforms.uT.value = st.time; setNight([gs, gb, gcr, tproto, ...extra], st.night); washes.forEach(m => m.material.opacity = st.night * .85); scene.userData.light(st.night);
+        focus(st.near); const re = st.real, ins = st.inside, bu = scene.userData.bg; bu.uSky.value = re; sand.visible = re > .01; sandM.opacity = re; scene.fog.density = .00105 * re; floor.material.uniforms.uA.value = 1 - re; halo.material.opacity = .42 * (1 - re); halo.visible = re < .99;
+        key.color.lerp(warm, re * .85); key.intensity += (3.6 - key.intensity) * re * .8; fillL.intensity *= 1 - ins * .97; fillL.intensity *= 1 - .55 * re; hemiL.intensity += (.95 - hemiL.intensity) * re * (1 - ins); hemiL.intensity *= 1 - ins * .97; scene.environmentIntensity += .12 * re;
+        hall.update(dt);
 
         pools.forEach(m => m.material.opacity = st.night * .55);
         per.visible = st.per > .002; per.geometry.setDrawRange(0, Math.floor(600 * clamp(st.per)) * 36); wallM.opacity = .34 * smooth(.6, 1, st.per);
         arcs.forEach((a, i) => { const q = smooth(i * .2, i * .2 + .55, st.arcs); a.m.visible = a.dot.visible = a.ring.visible = q > .01; a.m.geometry.setDrawRange(0, Math.floor(a.n / 36 * q / 1) * 36); a.c.getPoint(q < .99 ? q : (st.time * .35 + i * .3) % 1, a.dot.position); a.ring.material.opacity = q * (.5 + .3 * Math.sin(st.time * 3 + i)); });
         for (const l of loops) {
           l.d = (l.d + l.v * dt) % l.len; const u = l.d / l.len; l.c.getPoint(u, l.m.position); l.c.getTangent(u, tmp);
-          const y = Math.atan2(tmp.x, tmp.z); if (l.yaw === null || dt > .5) l.yaw = y; else { let k = y - l.yaw; k = Math.atan2(Math.sin(k), Math.cos(k)); l.yaw += k * Math.min(1, dt * 4); } l.m.rotation.y = l.yaw;
+          l.m.visible = l.m.position.distanceTo(hall.camP) > 17; const y = Math.atan2(tmp.x, tmp.z); if (l.yaw === null || dt > .5) l.yaw = y; else { let k = y - l.yaw; k = Math.atan2(Math.sin(k), Math.cos(k)); l.yaw += k * Math.min(1, dt * 4); } l.m.rotation.y = l.yaw;
         }
       }
     };

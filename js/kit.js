@@ -42,7 +42,7 @@ window.PKL = window.PKL || {};
     slab: ['#d8d9d8', 'slab', .5, .02], conc: ['#bfc1c1', 'pave', .9, 0], asphalt: ['#454d57', 'asphalt', .95, 0], soil: ['#0d3358', null, .5, .25], soilTop: ['#7a6a55', 'gravel', 1, 0],
     gravel: ['#9c917f', 'gravel', 1, 0], lawn: ['#4f7a48', 'gravel', 1, 0], paint: ['#f4f6f7', null, .8, 0], yellow: ['#f0b91f', null, .6, .05], kerb: ['#ffffff', 'kerb', .8, 0],
     shutter: ['#4a525c', 'slats', .45, .5], gold: ['#e0b85c', 'slats', .45, .35], black: ['#14171b', null, .8, .05], white: ['#f7f8f9', null, .4, .08],
-    red: ['#e2312b', null, .35, .25], water: ['#1f9bff', null, .35, .25], sewer: ['#d98b3a', null, .55, .1], kraft: ['#c99d66', null, .9, 0], kraft2: ['#b5854f', null, .9, 0],
+    safety2: ['#ff9a1f', null, .4, 0], red: ['#e2312b', null, .35, .25], water: ['#1f9bff', null, .35, .25], sewer: ['#d98b3a', null, .55, .1], kraft: ['#c99d66', null, .9, 0], kraft2: ['#b5854f', null, .9, 0],
     solar: ['#ffffff', 'solar', .18, .45], trunk: ['#8a6a48', null, 1, 0], leaf: ['#4f9a55', null, .7, 0, { side: T.DoubleSide }], leaf2: ['#5f9a50', null, .85, 0], leaf3: ['#7fb062', null, .85, 0], navy: ['#0b3560', null, .4, .3],
     blue: ['#1d6fd8', null, .7, 0], ctx: ['#0f2b4a', null, .9, 0], ctx2: ['#0b2038', null, .95, 0],
     glass: ['#29425c', null, .08, .7, { kind: 'glass' }], lamp: ['#fff4de', null, .4, 0, { kind: 'lamp' }], led: ['#f4fbff', null, .4, 0, { kind: 'led' }],
@@ -157,6 +157,7 @@ window.PKL = window.PKL || {};
     const bx = (m, w, h, d, X, Y, Z, e) => b.add(m, new T.BoxGeometry(w, h, d), at(X, Y + h / 2, Z), e);
     bx('white', 2.5, 2.75, 7.2, 0, 1.12, -1.35, true); bx('navy', 2.54, .55, 7.24, 0, 1.12, -1.35); bx('cyan', 2.55, .07, 7.25, 0, 1.68, -1.35);
     for (const X of [-1.24, 1.24]) for (const Z of [-4.93, 2.23]) bx('galv', .08, 2.8, .08, X, 1.1, Z);
+    for (const X of [-.6, .6]) { bx('galv', 1.14, 2.5, .03, X, 1.25, -4.96); bx('white', 1.1, 2.44, .03, X, 1.28, -4.975); for (const k of [-.18, .18]) bx('galv', .035, 2.4, .04, X * .55 + k * .5, 1.3, -5); } bx('trim', 2.4, .16, .12, 0, .78, -4.95); for (const X of [-1.02, 1.02]) { bx('red', .3, .14, .06, X, .95, -5); bx('safety2', .12, .14, .06, X * .78, .95, -5); }
     bx('black', 2, .45, 9.3, 0, .62, 0); for (const X of [-1.15, 1.15]) bx('trim', .12, .5, 3.2, X, .5, .2);
     b.add('white', cabGeo, at(0, .72, 3.6), true);
     b.add('glass', new T.BoxGeometry(2.05, 1.06, .06), at(0, 2.42, 4.56).multiply(new T.Matrix4().makeRotationX(-.4)));
@@ -187,14 +188,17 @@ window.PKL = window.PKL || {};
     env ||= new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), .04).texture;
     sc.environment = env;
     const bg = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { uC: { value: new T.Vector2(.5, o.glowY ?? .6) }, uN: { value: 0 }, uW: { value: null }, uWA: { value: 0 }, uWP: { value: new T.Vector4(.5, .75, 1, .3) } },
+      depthTest: false, depthWrite: false, uniforms: { uC: { value: new T.Vector2(.5, o.glowY ?? .6) }, uN: { value: 0 }, uW: { value: null }, uWA: { value: 0 }, uWP: { value: new T.Vector4(.5, .75, 1, .3) }, uSky: { value: 0 }, uRay: { value: new T.Matrix4() } },
       vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 1., 1.); }',
-      fragmentShader: `varying vec2 v; uniform vec2 uC; uniform float uN, uWA; uniform sampler2D uW; uniform vec4 uWP;
+      fragmentShader: `varying vec2 v; uniform vec2 uC; uniform float uN, uWA; uniform sampler2D uW; uniform vec4 uWP; uniform float uSky; uniform mat4 uRay;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
         void main(){ vec2 d = (v - uC) * vec2(.95, 1.25); float g = exp(-dot(d,d) * 5.);
           vec3 c = mix(vec3(.0022,.0085,.020), mix(vec3(.007,.040,.105), vec3(.005,.020,.062), uN), g);
           vec2 w = (v - uWP.xy) / uWP.zw + .5;
           if (uWA > 0. && w.x > 0. && w.x < 1. && w.y > 0. && w.y < 1.) { float a = texture2D(uW, w).a; c = mix(c, mix(vec3(.0,.055,.13), vec3(.16,.62,.9), smoothstep(.12, .95, w.y)) * mix(1., .8, uN), a * uWA); }
+          if (uSky > 0.) { vec4 q = uRay * vec4(v * 2. - 1., 1., 1.); vec3 r = normalize(q.xyz / q.w); float e = max(r.y, 0.);
+            vec3 s = mix(vec3(.86,.77,.62), vec3(.30,.50,.80), smoothstep(0., .30, e)); s = mix(s, vec3(.07,.21,.50), smoothstep(.22, .95, e));
+            float sd = max(dot(r, normalize(vec3(.55,.62,.8))), 0.); s += vec3(1.,.72,.38) * (.35 * pow(sd, 6.) + .8 * pow(sd, 90.)); c = mix(c, s, uSky); }
           c += (h(gl_FragCoord.xy) - .5) * .0016;
           gl_FragColor = vec4(max(c, 0.), 1.);
           #include <tonemapping_fragment>
@@ -235,5 +239,5 @@ window.PKL = window.PKL || {};
     const f = n => g.font = ar ? `600 ${n}px Plex` : `800 ${n}px Inter`; f(500); f(500 * (ar ? 1500 : 1800) / g.measureText(text).width);
     if (!ar) g.setTransform(1, 0, -.2, 1, h * .1, 0); g.fillText(text, w / 2, h * (ar ? .47 : .53));
   });
-  PKL.kit = { field, word, tree, blob, Builder, canvasTex, setNight, palm, bush, truck, car, lampPost, pool, glowTex, stage, rnd };
+  PKL.kit = { DEF, TEX, field, word, tree, blob, Builder, canvasTex, setNight, palm, bush, truck, car, lampPost, pool, glowTex, stage, rnd };
 })();
