@@ -188,17 +188,20 @@ window.PKL = window.PKL || {};
     env ||= new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), .04).texture;
     sc.environment = env;
     const bg = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { uC: { value: new T.Vector2(.5, o.glowY ?? .6) }, uN: { value: 0 }, uW: { value: null }, uWA: { value: 0 }, uWP: { value: new T.Vector4(.5, .75, 1, .3) }, uSky: { value: 0 }, uRay: { value: new T.Matrix4() } },
+      depthTest: false, depthWrite: false, uniforms: { uC: { value: new T.Vector2(.5, o.glowY ?? .6) }, uN: { value: 0 }, uW: { value: null }, uWA: { value: 0 }, uWP: { value: new T.Vector4(.5, .75, 1, .3) }, uSky: { value: 0 }, uRay: { value: new T.Matrix4() }, uSun: { value: new T.Vector3(...(o.sky || [.55, .62, .8])).normalize() } },
       vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 1., 1.); }',
-      fragmentShader: `varying vec2 v; uniform vec2 uC; uniform float uN, uWA; uniform sampler2D uW; uniform vec4 uWP; uniform float uSky; uniform mat4 uRay;
+      fragmentShader: `varying vec2 v; uniform vec2 uC; uniform float uN, uWA; uniform sampler2D uW; uniform vec4 uWP; uniform float uSky; uniform mat4 uRay; uniform vec3 uSun;
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+        float cn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+        float cf(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * cn(p); p = mat2(1.6,1.2,-1.2,1.6) * p; a *= .5; } return s; }
         void main(){ vec2 d = (v - uC) * vec2(.95, 1.25); float g = exp(-dot(d,d) * 5.);
           vec3 c = mix(vec3(.0022,.0085,.020), mix(vec3(.007,.040,.105), vec3(.005,.020,.062), uN), g);
           vec2 w = (v - uWP.xy) / uWP.zw + .5;
           if (uWA > 0. && w.x > 0. && w.x < 1. && w.y > 0. && w.y < 1.) { float a = texture2D(uW, w).a; c = mix(c, mix(vec3(.0,.055,.13), vec3(.16,.62,.9), smoothstep(.12, .95, w.y)) * mix(1., .8, uN), a * uWA); }
           if (uSky > 0.) { vec4 q = uRay * vec4(v * 2. - 1., 1., 1.); vec3 r = normalize(q.xyz / q.w); float e = max(r.y, 0.);
             vec3 s = mix(vec3(.86,.77,.62), vec3(.30,.50,.80), smoothstep(0., .30, e)); s = mix(s, vec3(.07,.21,.50), smoothstep(.22, .95, e));
-            float sd = max(dot(r, normalize(vec3(.55,.62,.8))), 0.); s += vec3(1.,.72,.38) * (.35 * pow(sd, 6.) + .8 * pow(sd, 90.)); c = mix(c, s, uSky); }
+            if (r.y > .015) { vec2 p = r.xz / (r.y + .16) * vec2(1.5, 2.6); float w1 = cf(p * .7 + 3.), cl = smoothstep(.47, .86, cf(p + w1 * 1.7) * .72 + w1 * .34) * smoothstep(.015, .17, r.y); s = mix(s, mix(vec3(.90,.88,.86), vec3(1.05,.97,.86), max(dot(r, uSun), 0.)), cl * .72); }
+            float sd = max(dot(r, uSun), 0.); s += vec3(1.,.72,.38) * (.35 * pow(sd, 6.) + .8 * pow(sd, 90.)); c = mix(c, s, uSky); }
           c += (h(gl_FragCoord.xy) - .5) * .0016;
           gl_FragColor = vec4(max(c, 0.), 1.);
           #include <tonemapping_fragment>

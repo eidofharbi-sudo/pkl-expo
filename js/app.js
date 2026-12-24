@@ -1,10 +1,10 @@
 // Kiosk flow: idle -> map -> one unbroken flight into Sudair and through the loading door -> walk inside -> warehouse anatomy -> back to idle after 60 s without touch.
 (() => {
   const T = THREE, { clamp, smooth } = PKL.math, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const app = $('#app'), cv = $('#gl'), lines = $('#lines'), F = PKL.sudairFacts;
+  const app = $('#app'), cv = $('#gl'), lines = $('#lines'), F0 = PKL.sudairFacts;
   const IDLE_AFTER = 60, RESUME_AFTER = 8;
   const S = { view: 'idle', lang: 'en', t: 0, since: 0, W: 1, H: 1, u: 10 };
-  const t = () => PKL.text[S.lang], rtl = () => S.lang === 'ar';
+  const t = () => PKL.text[S.lang], tx = () => P.id === 'spark' ? { ...t(), ...t().spark } : t(), rtl = () => S.lang === 'ar';
   const lerp = (a, b, k) => a + (b - a) * k;
 
   // ---------- renderer and quality ----------
@@ -26,10 +26,10 @@
     R.setPixelRatio(dpr); R.setSize(S.W, S.H, false); comp.setPixelRatio(dpr); comp.setSize(S.W, S.H);
     bloom.resolution.set(S.W, S.H); cam.aspect = S.W / S.H; lines.setAttribute('viewBox', `0 0 ${S.W} ${S.H}`);
   };
-  const setTier = n => { Q.tier = clamp(n, 0, 2); Q.n = 0; Q.log = []; ao.enabled = Q.tier < 2; [an, su, mp].forEach(m => { const k = m.scene.userData.key; k.castShadow = Q.tier < 2; const s = Q.tier ? 2048 : 4096; if (k.shadow.mapSize.x !== s) { k.shadow.mapSize.set(s, s); k.shadow.map?.dispose(); k.shadow.map = null; } }); size(); };
+  const setTier = n => { Q.tier = clamp(n, 0, 2); Q.n = 0; Q.log = []; ao.enabled = Q.tier < 2; [an, su, mp, sp].forEach(m => { const k = m.scene.userData.key; k.castShadow = Q.tier < 2; const s = Q.tier ? 2048 : 4096; if (k.shadow.mapSize.x !== s) { k.shadow.mapSize.set(s, s); k.shadow.map?.dispose(); k.shadow.map = null; } }); size(); };
 
   // ---------- worlds ----------
-  const an = PKL.anatomy(R), su = PKL.sudair(R), mp = PKL.map(R);
+  const an = PKL.anatomy(R), su = PKL.sudair(R), mp = PKL.map(R), sp = PKL.spark(R);
 
   // ---------- camera rig: every view gives a base pose, touch adds an offset that can melt away ----------
   const off = { yaw: 0, pitch: 0, zoom: 1, vy: 0, vp: 0 }, pose = { x: 0, y: 0, z: 0, r: 200, yaw: 0, pitch: .4, fov: 24, sx: 0, sy: 0 };
@@ -45,6 +45,19 @@
   const eyeCam = (e, yaw, pitch, fov, near, sy = 0) => {
     cam.fov = fov; cam.position.set(e.x, e.y, e.z); cam.lookAt(e.x + Math.sin(yaw) * Math.cos(pitch), e.y + Math.sin(pitch), e.z + Math.cos(yaw) * Math.cos(pitch));
     cam.near = near; cam.far = 5000; cam.setViewOffset(S.W, S.H, 0, sy * S.H, S.W, S.H); cam.updateMatrixWorld();
+  };
+
+  // ---------- start film ----------
+  const film = $('#film'), say = $('#say'), Fm = { ok: false, n: -2, ask: 0 };
+  film.addEventListener('playing', () => { Fm.ok = true; app.classList.remove('nofilm'); });
+  const noFilm = () => { Fm.ok = false; app.classList.add('nofilm'); }; film.addEventListener('error', noFilm); // the live 3D idle takes over
+  const ask = on => { Fm.ask = on ? 12 : 0; $('#v-idle').classList.toggle('asking', !!on); };
+  const filmStep = dt => {
+    if (Fm.ask > 0 && (Fm.ask -= dt) <= 0) ask(false);
+    if (!Fm.ok && (Fm.wait = (Fm.wait || 0) + dt) > 3 && !app.classList.contains('nofilm')) { app.classList.add('nofilm'); if (!film.error) film.play().catch(() => {}); } // until the film plays, show the live 3D
+    if (Fm.ok && film.paused && !document.hidden) film.play().catch(noFilm);
+    const c = Fm.ok ? film.currentTime : S.t % 33, n = PKL.filmTitles.findIndex(q => c >= q[0] && c < q[1]); if (n === Fm.n) return; Fm.n = n;
+    if (n < 0) { say.className = 'out'; return; } const q = PKL.filmTitles[n]; say.className = ''; say.innerHTML = `<p class="en"><span>${q[2]}</span></p><p class="ar" lang="ar" dir="rtl"><span>${q[3]}</span></p>`; void say.offsetWidth; say.className = 'in';
   };
 
   // ---------- idle ----------
@@ -70,7 +83,8 @@
   };
 
   // ---------- Sudair flight ----------
-  const P = { t: 0, play: true, stop: -1, hold: 0 }, LEN = 36.5, STOPS = [0, 7, 14, 21];
+  const P = { id: 'sudair', t: 0, play: true, stop: -1, hold: 0 };
+  const J = () => PJ[P.id];
   // time, target x y z, distance, yaw, pitch, night
   const KEY = [
     [0, 0, 0, 40, 980, -1.15, .62, 0], [3.5, 0, 0, 24, 700, -.66, .5, 0], [7, -4, 0, 14, 600, -.36, .5, 0],
@@ -78,7 +92,7 @@
     [17, 6, 0, -50, 1010, .16, .62, .2], [21, 10, 0, -45, 960, .26, .58, .4]
   ];
   const cr = (a, b, c, d, k) => { const m1 = (c - a) / 2, m2 = (d - b) / 2, k2 = k * k, k3 = k2 * k; return (2 * k3 - 3 * k2 + 1) * b + (k3 - 2 * k2 + k) * m1 + (3 * k2 - 2 * k3) * c + (k3 - k2) * m2; };
-  const flight = time => {
+  const flight = (time, KEY = J().key) => {
     let i = KEY.findIndex((k, n) => n && time <= k[0]) - 1; if (i < 0) i = KEY.length - 2;
     const A = KEY[Math.max(0, i - 1)], B = KEY[i], C = KEY[i + 1], D = KEY[Math.min(KEY.length - 1, i + 2)], k = clamp((time - B[0]) / (C[0] - B[0]));
     const v = [1, 2, 3, 4, 5, 6, 7].map(n => n === 4 ? Math.exp(cr(...[A, B, C, D].map(q => Math.log(q[4])), k)) : cr(A[n], B[n], C[n], D[n], k));
@@ -90,14 +104,29 @@
     [21, ...orb(10, 0, -45, 960, .26, .58)], [23, ...orb(8, 3, 20, 330, .5, .42)], [25, 58, 26, 104, 8, 5, 36], [27, 33, 6.4, 60, 9, 4.6, 38], [28.6, 26, 3.5, 45, 6, 3.2, 37.6],
     [30, 18.5, 2.7, 38.4, 0, 2.9, 37.5], [31.3, 11.4, 2.45, 37.5, -6, 3.2, 37.4], [32.8, 4.4, 2.35, 37.2, -7.5, 3.6, 36.6], [34.6, -.4, 2.3, 34.8, -4.6, 3.1, 24], [36.5, -1.2, 2.24, 30, -1.2, 3, 8]
   ];
-  const slope = WAY.map((w, i) => w.map((q, n) => { // monotone cubic, so the camera never overshoots a wall
+  const slopes = WAY => WAY.map((w, i) => w.map((q, n) => { // monotone cubic, so the camera never overshoots a wall
     const a = WAY[i - 1], c = WAY[i + 1]; if (!n) return 0; if (!a) return (c[n] - q) / (c[0] - w[0]) * .35; if (!c) return 0;
     const h0 = w[0] - a[0], h1 = c[0] - w[0], d0 = (q - a[n]) / h0, d1 = (c[n] - q) / h1; if (d0 * d1 <= 0) return 0; const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; return (w1 + w2) / (w1 / d0 + w2 / d1);
   }));
-  const way = time => {
+  const way = (time, WAY = J().way, slope = J().slope) => {
     let i = 0; while (i < WAY.length - 2 && time > WAY[i + 1][0]) i++; const a = WAY[i], c = WAY[i + 1], h = c[0] - a[0], k = clamp((time - a[0]) / h), k2 = k * k, k3 = k2 * k;
     const v = [1, 2, 3, 4, 5, 6].map(n => (2 * k3 - 3 * k2 + 1) * a[n] + (k3 - 2 * k2 + k) * h * slope[i][n] + (3 * k2 - 2 * k3) * c[n] + (k3 - k2) * h * slope[i + 1][n]);
     const dx = v[3] - v[0], dy = v[4] - v[1], dz = v[5] - v[2]; return { x: v[0], y: v[1], z: v[2], yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+  };
+  // Spark: the same kind of flight, then a stop per unit type, then down to the street in front of block B
+  const SKEY = [
+    [0, 0, 0, 10, 1560, -2.15, .46, 0], [3.5, 0, 0, 0, 1340, -1.82, .46, 0], [7, -10, 0, 0, 1240, -1.5, .5, 0],
+    [10, 0, 0, 0, 1420, -1.5, .86, 0], [14, 0, 0, 0, 1430, -1.4, .84, 0], [17, 130, 0, -20, 1500, -1.3, .6, .22], [21, 130, 0, -20, 1420, -1.42, .62, .38]
+  ];
+  const SWAY = [
+    [41, ...orb(-40, 0, 0, 1000, -1.5, .6)], [43.8, -430, 170, 60, -140, 5, -60], [46.4, -262, 60, 26, -146, 6, -86], [48.6, -196, 26, -22, -145, 6, -92], [50.6, -169, 11.5, -46, -143, 6, -96], [53, -166.5, 2.6, -52, -144, 4.9, -92]
+  ];
+  // where the camera goes for each type: target x z, distance, yaw, pitch
+  const TYPE_CAM = [[-150, 0, 1010, -1.5, .66], [-60, 0, 1000, -1.42, .72], [130, 60, 830, -1.36, .74], [118, -128, 640, -1.3, .62]];
+  const U = { x: 0, z: 0, r: 1400, yaw: -1.4, pitch: .6 };
+  const PJ = {
+    sudair: { w: su, len: 36.5, stops: [0, 7, 14, 21], from: 21, key: KEY, way: WAY, slope: slopes(WAY), f: F0 },
+    spark: { w: sp, len: 53, stops: [0, 7, 14, 21, 41], from: 41, key: SKEY, way: SWAY, slope: slopes(SWAY), f: PKL.sparkFacts }
   };
   const world = (real, open, inside, near, shaft = 1) => { Object.assign(su.st, { real, inside, near }); su.hall.st.open = open; su.hall.st.shaft = shaft; };
   const FOV_IN = 72;
@@ -105,7 +134,7 @@
     const q = P.t, e = way(q); world(smooth(20.8, 24.4, q), smooth(26.4, 29.4, q), smooth(26.2, 30.5, q), q > 31.6 ? 2 : q > 23.4 ? 1 : 0);
     su.st.night = .4 * (1 - smooth(20.8, 23.6, q)); su.st.per = 0; su.st.arcs = 1 - smooth(20.6, 21.8, q);
     eyeCam(e, e.yaw + off.yaw, clamp(e.pitch - off.pitch, -1.2, 1.2), q < 27 ? lerp(40, 56, smooth(21, 27, q)) : lerp(56, FOV_IN, smooth(27, 32, q)), clamp(e.y * .05, .12, 40), lerp(.07, 0, smooth(24, 31, q)));
-    if (q >= LEN && P.play && !ptr.size) enter(e);
+    if (q >= J().len && P.play && !ptr.size) enter(e);
   };
 
   // ---------- walking inside ----------
@@ -130,15 +159,25 @@
   };
   const walkPoint = i => walkTo(...su.hall.points[i].stand, i);
   const prPose = dt => {
-    if (P.play) P.t = Math.min(LEN, P.t + dt);
+    const LEN = J().len, STOPS = J().stops; if (P.play) P.t = Math.min(LEN, P.t + dt);
     else if (!ptr.size && (P.hold += dt) > RESUME_AFTER) { P.play = true; }
     if (P.play) { const k = 1 - Math.exp(-dt * 2.2); off.yaw -= off.yaw * k; off.pitch -= off.pitch * k; off.zoom += (1 - off.zoom) * k; }
     const s = STOPS.findLastIndex(a => P.t >= a), end = P.t >= LEN ? P.after = (P.after || 0) + dt : P.after = 0;
     if (s !== P.stop) { P.stop = s; drawStop(); }
+    if (P.id === 'spark') return sparkPose(dt);
     if (P.t > 21) { flyIn(); return null; }
     const f = flight(P.t), hi = P.high = Math.max(0, (P.high || 0) - dt / 3.2), h3 = hi * hi * hi; f.r *= 1 + 2.4 * h3; f.pitch += .75 * h3; f.fov = 40; f.sx = 0; f.sy = .1 - .03 * smooth(14, 17, P.t);
     world(0, 0, 0, 0); su.st.night = f.night; su.st.per = smooth(7.5, 11, P.t) * (1 - smooth(20, 22.5, P.t)); su.st.arcs = smooth(14.5, 18.5, P.t) * (1 - smooth(20.6, 21.8, P.t));
     return f;
+  };
+  const sparkPose = dt => {
+    const q = P.t, s = sp.st, hi = P.high = Math.max(0, (P.high || 0) - dt / 3.2), h3 = hi * hi * hi;
+    s.night = q > 21 ? .38 * (1 - smooth(21, 24, q)) : 0; s.per = smooth(7.5, 11, q) * (1 - smooth(20, 22, q)); s.arcs = smooth(14.5, 18.5, q) * (1 - smooth(20.6, 21.8, q)); s.sel = q > 21 && q < 41 ? Math.min(3, (q - 21) / 5 | 0) : -1; s.real = smooth(41.5, 45.5, q); s.near = q > 50 ? 2 : q > 46 ? 1 : 0;
+    if (q <= 21) { const f = flight(q); s.night = f.night; Object.assign(U, { x: f.x, z: f.z, r: f.r, yaw: f.yaw, pitch: f.pitch }); P.dyn = false; f.r *= 1 + 2 * h3; f.pitch += .8 * h3; f.fov = 40; f.sx = 0; f.sy = .03 + .075 * smooth(6, 9, q) - .035 * smooth(14, 17, q); return f; }
+    if (q < 41) { const g = TYPE_CAM[s.sel], k = 1 - Math.exp(-dt * 1.7); U.x += (g[0] - U.x) * k; U.z += (g[1] - U.z) * k; U.r += (g[2] - U.r) * k; U.yaw += (g[3] + .1 * Math.sin(S.t * .3) - U.yaw) * k; U.pitch += (g[4] - U.pitch) * k; P.dyn = false; return { x: U.x, y: 4, z: U.z, r: U.r, yaw: U.yaw, pitch: U.pitch, fov: 40, sx: 0, sy: .1 }; }
+    if (!P.dyn) { P.dyn = true; P.t = 41.001; const c = cam.position, e = PJ.spark; e.way = [[41, c.x, c.y, c.z, U.x, 0, U.z], ...SWAY.slice(1)]; e.slope = slopes(e.way); off.yaw = off.pitch = 0; off.zoom = 1; }
+    const e = way(q), a = P.after || 0; sp.look.set(e.x + 30 * Math.sin(e.yaw), 0, e.z + 30 * Math.cos(e.yaw)); if (q > 49) sp.look.set(-150, 0, -84);
+    eyeCam(e, e.yaw + off.yaw + .07 * Math.sin(a * .22), clamp(e.pitch - off.pitch, -.6, 1), lerp(40, 60, smooth(43, 52, q)), clamp(e.y * .05, .25, 40), lerp(.1, -.02, smooth(43, 51, q))); return null;
   };
   const mapPose = dt => {
     const p = { x: 1.5, y: 0, z: 0, r: 368, yaw: .1 * Math.sin(S.t * .25), pitch: 1.02, fov: 30, sx: 0, sy: .125 }, d = S.dive; if (!d) return p;
@@ -154,25 +193,32 @@
   };
   const foot = mid => `<div class="foot"><button class="t" data-go="back">${I.back}${t().back}</button>${mid || ''}<button class="t" data-go="lang" lang="${rtl() ? 'en' : 'ar'}">${t().lang}</button></div>`;
   const draw = () => {
-    const x = t(), L = S.lang; app.lang = L; app.dir = rtl() ? 'rtl' : 'ltr';
+    const x = t(), y = tx(), F = J().f, L = S.lang; app.lang = L; app.dir = rtl() ? 'rtl' : 'ltr';
     $('#v-map').innerHTML = PKL.projects.map(q => `<div class="pin ${q.live ? 'live' : ''}" data-pin="${q.id}">${q[L][0]}</div>`).join('') +
       `<div class="head"><h2>${x.mapTitle}</h2></div><div class="slices">${PKL.projects.map(q => `<button class="slice ${q.live ? 'live' : ''}" data-project="${q.id}"><img src="${q.img}" alt="" draggable="false"><div><b>${q[L][0]}</b><span>${q.live ? q[L][1] : x.next}</span></div></button>`).join('')}</div><div class="base"><button class="btn wide" data-go="inside">${x.openWh}${I.fwd}</button></div>` + foot();
-    $('#v-project').innerHTML = `${[0, 1, 2].map(i => `<div class="tag" data-end="${i}">${x.places[i]}</div>`).join('')}<div class="head in"></div><div class="data in"></div><div class="steps">${x.steps.map((s, i) => `<button data-stop="${i}"><u><i></i></u>${s}</button>`).join('')}</div>` + foot(`<small>${x.illus}</small>`);
+    $('#v-project').innerHTML = `${[0, 1, 2].map(i => `<div class="tag" data-end="${i}">${y.places[i]}</div>`).join('')}<div class="head in"></div><div class="data in"></div><div class="steps ${y.steps.length > 4 ? 'five' : ''}">${y.steps.map((s, i) => `<button data-stop="${i}"><u><i></i></u>${s}</button>`).join('')}</div>` + foot(`<small>${x.illus}</small>`);
     $('#v-wh').innerHTML = `${x.layers.map((l, i) => `<button class="lay" data-layer="${i}">${l[0]}</button>`).join('')}<div class="data in"></div>` + foot(`<button class="btn go" data-go="pull"></button>`);
     $('#v-in').innerHTML = `<small class="note">${x.illusIn}</small>${x.points.map((p, i) => `<button class="spot" data-point="${i}"><i></i><span>${p[0]}</span></button>`).join('')}<div class="data in"></div><div class="steps five">${x.points.map((p, i) => `<button data-point="${i}"><u><i></i></u>${p[0]}</button>`).join('')}</div>` + foot(`<button class="btn go" data-go="wh">${x.built}</button>`); inKey = '';
-    $('#v-photos').innerHTML = `<div class="reel" dir="ltr">${F.photos.map(p => `<img src="${p}" alt="${x.arrival[0]}" draggable="false">`).join('')}</div><div class="foot"><button class="btn" data-go="close">${I.back}${x.close}</button><span style="display:flex"><button class="btn" data-go="prev" aria-label="${x.prev}">${I.back}</button><button class="btn go" data-go="nextp" aria-label="${x.nextp}">${I.fwd}</button></span></div>`;
-    P.stop = -1; whKey = ''; S.view === 'project' && (P.stop = STOPS.findLastIndex(a => P.t >= a), drawStop());
+    $('#v-photos').innerHTML = `<div class="reel" dir="ltr">${F.photos.map(p => `<img src="${p}" alt="${y.arrival[0]}" draggable="false">`).join('')}</div><div class="foot"><button class="btn" data-go="close">${I.back}${x.close}</button><span style="display:flex"><button class="btn" data-go="prev" aria-label="${x.prev}">${I.back}</button><button class="btn go" data-go="nextp" aria-label="${x.nextp}">${I.fwd}</button></span></div>`;
+    P.stop = -1; whKey = ''; S.view === 'project' && (P.stop = J().stops.findLastIndex(a => P.t >= a), drawStop());
   };
   let cnt = 0;
   const drawStop = () => {
-    const x = t(), chk = PKL.review && F.landDraft ? `&zwnj; <em>${x.confirm}</em>` : '', i = P.stop;
-    $('#v-project .head').innerHTML = `<div><h2>${[x.arrival[0], x.scale, x.loc, x.inside[0]][i]}</h2>${i === 0 ? `<p>${x.arrival[1]}</p>` : i === 3 ? `<p>${x.inside[1]}</p>` : ''}</div>`;
+    const x = tx(), F = J().f, spk = P.id === 'spark', chk = PKL.review && F.landDraft ? `&zwnj; <em>${x.confirm}</em>` : '', i = P.stop;
+    $('#v-project .head').innerHTML = `<div><h2>${(spk ? [x.arrival[0], x.scale, x.loc, x.unitsTitle, x.inside[0]] : [x.arrival[0], x.scale, x.loc, x.inside[0]])[i]}</h2>${i === 0 ? `<p>${x.arrival[1]}</p>${spk ? `<b class="chip">${x.tag}</b>` : ''}` : i === (spk ? 4 : 3) ? `<p>${x.inside[1]}</p>` : ''}</div>`; tyKey = '';
     $('#v-project .data').innerHTML = [
       () => `<div class="thumbs">${F.photos.map((p, k) => `<button data-photo="${k}" aria-label="${x.photos}"><img src="${p}" alt="" draggable="false"></button>`).join('')}</div>`,
       () => `<div class="num huge" id="n1">0</div><div class="cap">${x.sqm} ${x.land}${chk}</div><div class="pair"><div><div class="num" id="n2">0</div><div class="cap">${x.units}</div></div><ul>${x.feats.map(f => `<li>${f}</li>`).join('')}</ul></div>`,
       () => `<div class="trio">${x.places.map((p, k) => `<div><span class="num">${F.km[k]}</span><small>${x.km}</small><div class="cap">${p}</div></div>`).join('')}</div>`,
-      () => ''
+      () => spk ? `<div class="kinds">${x.types.map((q, k) => `<button data-kind="${k}">${q[0]}</button>`).join('')}</div><div class="kind"></div>` : '',
+      () => `<button class="btn go wide" data-go="inside">${x.openWh}${I.fwd}</button>`
     ][i](); cnt = 0;
+  };
+  let tyKey = '';
+  const drawKind = k => {
+    const x = tx(), q = x.types[k], key = k + S.lang; if (key === tyKey || !q) return; tyKey = key;
+    $('#v-project .kind').innerHTML = `<div class="in"><div class="num" dir="${rtl() ? 'rtl' : 'ltr'}">${q[1]}</div><span class="cap">${x.sqm}</span></div><b>${q[2]}</b><p>${q[3]}</p>`;
+    $$('#v-project [data-kind]').forEach((b, i) => b.classList.toggle('on', i === k));
   };
   let inKey = '';
   const drawIn = () => {
@@ -189,11 +235,12 @@
   };
 
   let busy = false, from = 'map';
-  const show = (v, at = 0) => {
+  const show = (v, at = 0, id) => {
+    if (v === 'project' && id && id !== P.id) { P.id = id; draw(); }
     S.view = v; S.t = 0; Object.assign(off, { yaw: 0, pitch: 0, zoom: 1, vy: 0, vp: 0 }); ptr.clear(); lines.innerHTML = '';
     app.classList.toggle('idle', v === 'idle'); $('#v-photos').classList.remove('on');
-    if (v === 'idle') { app.lang = 'en'; app.dir = 'ltr'; }
-    if (v === 'project') { Object.assign(P, { t: at, play: true, stop: -1, hold: 0, after: 0, high: at ? 0 : 1 }); }
+    if (v === 'idle') { app.lang = 'en'; app.dir = 'ltr'; ask(false); if (film.readyState) { film.currentTime = 0; film.play().catch(noFilm); } } else film.pause();
+    if (v === 'project') { Object.assign(P, { t: at, play: true, stop: -1, hold: 0, after: 0, high: at ? 0 : 1, dyn: false }); }
     if (v === 'in') { S.view = 'in'; inKey = ''; }
     if (v === 'wh') { Object.assign(W, { e: 0, to: 0, drag: false, t: 0, touched: false }); an.st.sel = -1; an.st.night = .3; whKey = ''; }
     $$('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
@@ -202,21 +249,24 @@
     if (busy) return; busy = true; const w = $('#wipe'); w.className = 'in';
     setTimeout(() => { show(v, at); w.className = 'out'; setTimeout(() => { w.className = ''; busy = false; }, 520); }, 440);
   };
+  // from the Spark street to the walkable interior, which is modelled in Sudair unit A-11
+  const goIn = () => { if (busy) return; busy = true; const w = $('#wipe'); w.className = 'in'; setTimeout(() => { P.id = 'sudair'; draw(); show('project', 27.2); w.className = 'out'; setTimeout(() => { w.className = ''; busy = false; }, 520); }, 440); };
   const act = {
     back: () => S.view === 'wh' ? go(from) : S.view === 'in' ? go('map') : go(S.view === 'project' ? 'map' : 'idle'),
-    lang: () => { S.lang = rtl() ? 'en' : 'ar'; draw(); }, wh: () => { from = S.view; go('wh'); }, inside: () => dive('sudair', 21.6),
+    lang: () => { S.lang = rtl() ? 'en' : 'ar'; draw(); }, wh: () => { from = S.view; go('wh'); }, inside: () => S.view === 'project' ? goIn() : dive('sudair', 21.6),
     photos: (k = 0) => { setTimeout(() => $('.reel').scrollTo(k * $('.reel').clientWidth, 0)); $('#v-photos').classList.add('on'); P.play = false; P.hold = -9999; }, close: () => { $('#v-photos').classList.remove('on'); P.play = true; P.hold = 0; },
     prev: () => reel(-1), nextp: () => reel(1),
     pull: () => { W.touched = true; an.st.sel = -1; W.to = W.e > .5 ? 0 : 1; }
   };
-  const reel = d => { const e = $('.reel'), n = F.photos.length, i = (Math.round(e.scrollLeft / e.clientWidth) + d + n) % n; e.scrollTo({ left: i * e.clientWidth, behavior: 'smooth' }); };
+  const reel = d => { const e = $('.reel'), n = J().f.photos.length, i = (Math.round(e.scrollLeft / e.clientWidth) + d + n) % n; e.scrollTo({ left: i * e.clientWidth, behavior: 'smooth' }); };
   const pick = i => { an.st.sel = an.st.sel === i ? -1 : i; };
   app.addEventListener('click', ev => {
-    const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+    const b = ev.target.closest('button'); if (S.view === 'idle' && !(b && (b.dataset.start || b.id === 'logo' || b.dataset.staff))) { if (!busy) ask(true); return; } if (!b) return; const d = b.dataset;
     if (d.start) { S.lang = d.start; draw(); go('map'); }
     else if (d.go) act[d.go]();
     else if (d.project) { if (PKL.projects.find(q => q.id === d.project).live) dive(d.project); }
-    else if (d.stop) { P.t = STOPS[+d.stop] + .01; P.play = true; P.hold = 0; P.high = 0; }
+    else if (d.stop) { P.t = J().stops[+d.stop] + .01; P.play = true; P.hold = 0; P.high = 0; }
+    else if (d.kind) { P.t = 21 + 5 * d.kind + .01; P.play = false; P.hold = -4; }
     else if (d.point) walkPoint(+d.point);
     else if (d.photo) act.photos(+d.photo);
     else if (d.layer) pick(+d.layer);
@@ -265,7 +315,8 @@
   const tap = ev => {
     const b = cv.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2), cam);
     if (S.view === 'map') { const h = ray.intersectObjects(mp.pins.map(p => p.hit))[0]; if (h && PKL.projects.find(q => q.id === h.object.userData.project).live) dive(h.object.userData.project); }
-    else if (S.view === 'project') { if (P.t < 21 && ray.intersectObject(su.heroBox)[0]) { { P.t = STOPS[3] + .01; P.play = true; } } else if (P.play) pause(); else { P.play = true; } }
+    else if (S.view === 'project') { if (P.id === 'spark' && P.t > 21 && P.t < 41) { const k = sp.types.findIndex(g => ray.intersectObject(g, true)[0]); let best = -1, bd = 1e9; sp.types.forEach((g, i) => { const h = ray.intersectObject(g, true)[0]; if (h && h.distance < bd) { bd = h.distance; best = i; } }); if (best >= 0) { P.t = 21 + 5 * best + .01; P.play = false; P.hold = -4; } }
+      else if (P.id === 'sudair' && P.t < 21 && ray.intersectObject(su.heroBox)[0]) { { P.t = 21.01; P.play = true; } } else if (P.play) pause(); else { P.play = true; } }
     else if (S.view === 'in') { const sp = $$('.spot').find(e => { const r = e.getBoundingClientRect(), m = S.u * 1.5; return +e.style.opacity > .1 && ev.clientX > r.left - m && ev.clientX < r.right + m && ev.clientY > r.top - m && ev.clientY < r.bottom + m; }); if (sp) return walkPoint(+sp.dataset.point); const h = ray.intersectObject(su.hall.floor)[0]; if (h) walkTo(h.point.x, h.point.z); else { K.free = true; } }
     else if (S.view === 'wh') { if (W.e > .8) { const h = ray.intersectObjects(an.layers, true)[0]; an.st.sel = h ? (an.st.sel === h.object.userData.layer ? -1 : h.object.userData.layer) : -1; } else act.pull(); }
   };
@@ -284,8 +335,8 @@
   const overlay = () => {
     if (S.view === 'map') mp.pins.forEach(p => { const [x, y] = px(v.copy(p.top).project(cam)); place($(`[data-pin=${p.q.id}]`), x, y - S.u * .6); });
     if (S.view === 'project') {
-      const a = su.st.arcs; [0, 1, 2].forEach(i => { const el = $(`[data-end="${i}"]`), [x, y] = px(su.ends[i].getPoint(1, v).project(cam)); place(el, x, y - S.u * 2); el.style.opacity = smooth(.5 + i * .15, .7 + i * .15, a); });
-      $('#v-project .head').style.opacity = 1 - smooth(28.6, 29.6, P.t);
+      const { w: pw, stops: STOPS, len: LEN, f: F } = J(), spk = P.id === 'spark', a = pw.st.arcs; [0, 1, 2].forEach(i => { const el = $(`[data-end="${i}"]`), [x, y] = px(pw.ends[i].getPoint(1, v).project(cam)); place(el, x, y - S.u * 2); el.style.opacity = smooth(.5 + i * .15, .7 + i * .15, a); });
+      $('#v-project .head').style.opacity = spk ? 1 : 1 - smooth(28.6, 29.6, P.t); if (spk && P.stop === 3) drawKind(Math.max(0, sp.st.sel));
       $$('.steps button').forEach((b, i) => { b.classList.toggle('on', i === P.stop); $('i', b).style.width = clamp((P.t - STOPS[i]) / ((STOPS[i + 1] || LEN) - STOPS[i])) * 100 + '%'; });
       if (P.stop === 1) { cnt = Math.min(1, cnt + S.dt / 1.6); const k2 = 1 - (1 - cnt) ** 3; $('#n1').textContent = Math.round(F.land * k2).toLocaleString('en-US'); $('#n2').textContent = Math.round(F.units * k2); }
     }
@@ -312,26 +363,28 @@
     if (!ptr.size) { off.yaw += off.vy * dt; const k = Math.exp(-dt * 4); off.vy *= k; if (S.view === 'wh' || S.view === 'map') { const m = 1 - Math.exp(-dt * .35); if (S.since > 6) { off.yaw -= Math.atan2(Math.sin(off.yaw), Math.cos(off.yaw)) * m * 3; off.zoom += (1 - off.zoom) * m * 3; } } }
     let w = an, lim = [.08, 1.2], p;
     if (S.view === 'idle') p = idlePose(S.t); else if (S.view === 'wh') p = whPose(dt);
-    else if (S.view === 'map') { p = mapPose(dt); w = mp; } else if (S.view === 'in') { inPose(dt); w = su; } else { p = prPose(dt); w = su; lim = [.09, 1.45]; }
+    else if (S.view === 'map') { p = mapPose(dt); w = mp; } else if (S.view === 'in') { inPose(dt); w = su; } else { p = prPose(dt); w = J().w; lim = [.09, 1.45]; }
     if (p) applyCam(p, lim);
-    if (S.dive && S.dive.t >= 1) { const d = S.dive; S.dive = null; show('project', d.at); busy = false; S.out = 1; return step(0); }
+    if (S.dive && S.dive.t >= 1) { const d = S.dive; S.dive = null; show('project', d.at, d.id); busy = false; S.out = 1; return step(0); }
     S.out = Math.max(0, (S.out || 0) - dt / 1.1); cloud.style.opacity = S.dive ? smooth(.5, .97, S.dive.t) : S.out * S.out * (3 - 2 * S.out);
-    if (w === su) { const u = su.scene.userData.bg; u.uRay.value.copy(cam.matrixWorld).setPosition(0, 0, 0).multiply(cam.projectionMatrixInverse); su.hall.camP.copy(cam.position); su.hall.root.visible = S.view === 'in' || P.t > 21.2; app.classList.toggle('real', su.st.real > .5); } else app.classList.remove('real');
+    if (w === su) { const u = su.scene.userData.bg; u.uRay.value.copy(cam.matrixWorld).setPosition(0, 0, 0).multiply(cam.projectionMatrixInverse); su.hall.camP.copy(cam.position); su.hall.root.visible = S.view === 'in' || P.t > 21.2; app.classList.toggle('real', su.st.real > .5); } else if (w === sp) { sp.scene.userData.bg.uRay.value.copy(cam.matrixWorld).setPosition(0, 0, 0).multiply(cam.projectionMatrixInverse); sp.camP.copy(cam.position); app.classList.toggle('real', sp.st.real > .5); } else app.classList.remove('real');
     bloom.strength = w === su ? lerp(.42, .2, su.st.inside) : .42; R.toneMappingExposure = 1.02 + (w === su ? .2 * su.st.inside : 0);
-    w.update(dt); rp.scene = ao.scene = S.scene = w.scene; const am = w === su ? 'su' + su.st.near : w === an ? 'an' : 'mp'; if (S.aw !== am) { S.aw = am; const q = { an: [3.2, 3], mp: [3, 3], su0: [9, 8], su1: [3, 4], su2: [1.1, 1.4] }[am]; ao.updateGtaoMaterial({ radius: q[0], distanceExponent: 1.4, thickness: q[1], scale: 1.25, samples: 12 }); }
+    w.update(dt); rp.scene = ao.scene = S.scene = w.scene; const am = w === su ? 'su' + su.st.near : w === an ? 'an' : w === sp ? 'sp' + sp.st.near : 'mp'; if (S.aw !== am) { S.aw = am; const q = { an: [3.2, 3], mp: [3, 3], su0: [9, 8], su1: [3, 4], su2: [1.1, 1.4], sp0: [14, 12], sp1: [4, 5], sp2: [1.6, 2] }[am]; ao.updateGtaoMaterial({ radius: q[0], distanceExponent: 1.4, thickness: q[1], scale: 1.25, samples: 12 }); }
   };
   const cloud = $('#cloud');
   const render = () => { if (S.scene === su.scene) su.hall.reflect(cam, Q.tier < 2 && su.st.inside > .02); if (Q.tier < 2) { bloom.enabled = true; comp.render(); } else R.render(S.scene, cam); overlay(); };
 
   size(); addEventListener('resize', size); draw(); show('idle');
-  const h0 = { '#map': 'map', '#sudair': 'project', '#warehouse': 'wh' }[location.hash]; if (h0) show(h0);
+  const h0 = { '#map': 'map', '#sudair': 'project', '#warehouse': 'wh', '#spark': 'project' }[location.hash]; if (h0) show(h0, 0, location.hash.slice(1));
   let last = 0;
   const loop = now => {
     requestAnimationFrame(loop); const ms = now - last; last = now; const dt = Math.min(.15, ms / 1000);
     if (ms < 250) { Q.ms += (ms - Q.ms) * .04; Q.log.push(ms); if (Q.log.length > 120) { const m = Q.log.sort((a, b) => a - b)[60]; Q.log = []; if (Q.auto && m > 25 && Q.tier < 2) setTier(Q.tier + 1); } } // the median ignores loading hiccups
+    if (S.view === 'idle') filmStep(dt);
+    if (S.view === 'idle' && Fm.ok) { S.t += dt; S.since += dt; return; } // the film needs no 3D, so the PC rests between visitors
     step(dt); render();
   };
-  Object.assign(PKL, { S, P, W, an, su, mp, R, off, step, render, show, draw, act, setTier, size, go, K, enter, way, walkPoint, walkTo });
+  Object.assign(PKL, { Fm, film, filmStep, ask, sp, cam, comp, ao, bloom, Q, eyeCam, applyCam, idlePose, PJ, S, P, W, an, su, mp, R, off, step, render, show, draw, act, setTier, size, go, K, enter, way, walkPoint, walkTo });
   Promise.all(['800 100px Inter', '600 100px Plex', '300 100px Inter'].map((f, i) => document.fonts.load(f, i === 1 ? 'جاهز' : 'READY'))).then(() => document.fonts.ready).then(() => {
-    PKL.words = [PKL.kit.word('READY'), PKL.kit.word('جاهز', true)]; su.st.real = su.st.inside = 1; su.st.near = 2; su.hall.st.open = 1; su.hall.root.visible = true; su.update(0); su.hall.bake(); su.hall.root.visible = false; if (location.hash === '#inside') { P.t = LEN; enter(way(LEN)); } step(.016); render(); $('#load').classList.add('off'); if (!window.PKL_MANUAL) requestAnimationFrame(n => { last = n; loop(n); }); });
+    PKL.words = [PKL.kit.word('READY'), PKL.kit.word('جاهز', true)]; su.st.real = su.st.inside = 1; su.st.near = 2; su.hall.st.open = 1; su.hall.root.visible = true; su.update(0); su.hall.bake(); su.hall.root.visible = false; [mp, su, sp, an].forEach(w => { R.compile(w.scene, cam); }); if (location.hash === '#inside') { P.t = 36.5; enter(way(36.5)); } step(.016); render(); $('#load').classList.add('off'); if (!window.PKL_MANUAL) requestAnimationFrame(n => { last = n; loop(n); }); });
 })();

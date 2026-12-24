@@ -16,9 +16,10 @@ chrome --kiosk --incognito "file:///C:/pkl-expo/index.html"
 
 | Screen | What it does |
 | --- | --- |
-| Idle | The warehouse pulls apart and rebuilds, day to night. Visitors pick a language. |
+| Start | A 32-second film loops until someone touches the screen, then visitors pick a language. If the film cannot play, a live 3D warehouse takes its place. |
 | Projects | Map of the Kingdom and the four projects. |
 | Sudair Industrial Park | One unbroken flight from the map to the site, the street, and through the loading door. Touch to take over. |
+| Spark Ready Factories | Built to scale from the concept masterplan. Five stops: arrival, scale, location, unit types, street level. |
 | Inside | Walk around the warehouse: drag to look, tap the floor to walk, five points to discover. Illustrative interior. |
 | How it is built | Drag up to pull the warehouse apart into six layers, tap a layer to read about it. |
 
@@ -33,6 +34,8 @@ chrome --kiosk --incognito "file:///C:/pkl-expo/index.html"
 | `js/data.js` | Project facts and all English and Arabic text |
 | `js/app.js` | Screens, camera, touch, reset |
 | `js/models.js` | 3D warehouse, Sudair site, Kingdom map |
+| `js/spark.js` | Spark site, buildings, planting, traffic |
+| `img/film.mp4`, `tools/film.js` | Start film and its shot list |
 | `js/hall.js` | Warehouse interior, people, forklift, walking routes |
 | `js/kit.js` | Materials, trucks, trees, lighting |
 | `js/assets.js` | Embedded logo and Kingdom outline |
@@ -41,6 +44,6 @@ chrome --kiosk --incognito "file:///C:/pkl-expo/index.html"
 
 ## Status
 
-- Done: idle, projects map, Sudair, warehouse.
-- Next: 3D for Spark, Uhud and Airport Road.
+- Done: start film, projects map, Sudair, Spark, warehouse.
+- Next: 3D for Uhud and Airport Road.
 - 3D models are illustrative.

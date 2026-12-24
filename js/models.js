@@ -276,7 +276,7 @@
     // the desert that fades in as the model becomes a place
     const sandM = new T.MeshStandardMaterial({ color: '#c9ad82', map: PKL.kit.TEX.gravel[1].clone(), roughness: 1, transparent: true, opacity: 0 }); sandM.map.repeat.set(500, 500);
     const sand = new T.Mesh(new T.PlaneGeometry(7000, 7000), sandM); sand.rotation.x = -Math.PI / 2; sand.position.y = -.14; sand.renderOrder = -4; sand.raycast = () => {}; sand.userData.noAO = true; scene.add(sand);
-    scene.fog = new T.FogExp2('#cdbb9d', 0);
+    scene.fog = new T.FogExp2('#ffffff', 0); scene.fog.color.setRGB(.84, .74, .58);
     const floor = field(900, -7.6, 11, .15); floor.position.z = 10; scene.add(floor);
     const halo = pool(620, 560, 0, -7.4, 14, '#0a86c4'); halo.material.opacity = .42; halo.renderOrder = -5; scene.add(halo);
 
